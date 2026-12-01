@@ -57,11 +57,11 @@
       def healthy_at(status):
           return int(datetime.fromisoformat(status["troubledSince"] or status["finished"]).timestamp())
 
-      # the textfile and its directory belong to the units' dynamic user, not
-      # root, and anyone can read them
+      # the textfile and its directory belong to the units' user, not root,
+      # and anyone can read them
       def readable_by_all():
-          modes = machine.succeed("stat -c '%a %u' /run/norn /run/norn/norn.prom").split()
-          assert modes[0::2] == ["755", "644"] and modes[1] == modes[3] != "0", modes
+          modes = machine.succeed("stat -c '%a %U' /run/norn /run/norn/norn.prom").split()
+          assert modes == ["755", "norn", "644", "norn"], modes
 
       # what node exporter serves of norn's textfile
       def gauge():
@@ -103,6 +103,16 @@
           ran_cleanly("norn-sweep.service")
           readable_by_all()
           assert gauge() == since, (gauge(), status())
+
+      # a switch that changes nscd restarts it alongside norn
+      with subtest("the units start while nscd is down"):
+          machine.succeed("systemctl stop nscd.service")
+          machine.succeed("systemctl restart norn.service")
+          ran_cleanly("norn.service")
+          machine.succeed("systemctl start norn-sweep.service")
+          ran_cleanly("norn-sweep.service")
+          readable_by_all()
+          machine.succeed("systemctl start nscd.service")
 
       with subtest("without a token, a switch that restarts norn succeeds"):
           before = status()["finished"]
@@ -170,7 +180,7 @@
       with subtest("a root norn converge is refused and leaves the service working"):
           refused = machine.fail("norn converge 2>&1")
           assert "systemctl start norn" in refused, refused
-          owned = machine.succeed("find /var/lib/private/norn -uid 0")
+          owned = machine.succeed("find /var/lib/norn -uid 0")
           assert owned.strip() == "", owned
           before = status()["finished"]
           machine.succeed("systemctl restart norn.service")
@@ -184,6 +194,25 @@
           assert unit == "norn-sweep.service", unit
           machine.succeed("systemctl start norn-sweep.service")
           ran_cleanly("norn-sweep.service")
+
+      with subtest("state a dynamic user left under /var/lib/private moves back"):
+          machine.succeed(
+              "systemctl stop norn-sweep.timer norn.service",
+              "install -d -m 0700 /var/lib/private",
+              "mv /var/lib/norn /var/lib/private/norn",
+              "ln -s private/norn /var/lib/norn",
+              "chown -R 61184:61184 /var/lib/private/norn",
+              # the subtests above start norn often enough to reach its start limit
+              "systemctl reset-failed norn.service",
+          )
+          machine.succeed("systemctl start norn.service")
+          ran_cleanly("norn.service")
+          machine.succeed("test -d /var/lib/norn && test ! -L /var/lib/norn")
+          machine.fail("test -e /var/lib/private/norn")
+          owners = machine.succeed("stat -c %U /var/lib/norn /var/lib/norn/status.json").split()
+          assert owners == ["norn", "norn"], owners
+          # a lost status.json would start a new streak
+          assert healthy_at(status()) == since, status()
 
       with subtest("the textfile outlives both units"):
           machine.succeed("systemctl stop norn.service")
