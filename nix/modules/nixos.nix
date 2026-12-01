@@ -1,9 +1,4 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, lib, ... }:
 let
   cfg = config.services.norn;
 
@@ -44,19 +39,19 @@ let
       # the fallback is one escaped newline
       SetCredential = "token:\\n";
 
-      DynamicUser = true;
+      # a system user rather than DynamicUser=. on nixos a dynamic user's
+      # name resolves only through nscd, which a switch can be restarting
+      # while it starts these units, and a dynamic user's kept
+      # RuntimeDirectory= sits under /run/private, out of node exporter's
+      # reach
       User = "norn";
+      Group = "norn";
       StateDirectory = "norn";
       StateDirectoryMode = "0700";
-      # node exporter reads norn.prom here after the unit is gone. a
-      # RuntimeDirectory= kept with RuntimeDirectoryPreserve= sits under
-      # /run/private when DynamicUser= is on, where no other user can reach
-      # it, so root makes the directory before each run, owned by whichever
-      # uid the dynamic user has this time, and nothing removes it. the
-      # namespace of that first command is set up before the directory
-      # exists, hence the "-"
-      ExecStartPre = "+${pkgs.coreutils}/bin/install -d -m 0755 -o norn -g norn ${cfg.metrics.directory}";
-      ReadWritePaths = [ "-${cfg.metrics.directory}" ];
+      # node exporter reads norn.prom here after the unit is gone
+      RuntimeDirectory = lib.removePrefix "/run/" cfg.metrics.directory;
+      RuntimeDirectoryMode = "0755";
+      RuntimeDirectoryPreserve = true;
 
       TimeoutStartSec = "${toString (cfg.deadline + 60)}s";
 
@@ -65,6 +60,8 @@ let
       PrivateTmp = true;
       PrivateDevices = true;
       NoNewPrivileges = true;
+      RemoveIPC = true;
+      RestrictSUIDSGID = true;
       CapabilityBoundingSet = "";
       RestrictAddressFamilies = [
         "AF_UNIX"
@@ -80,6 +77,12 @@ in
     { services.norn.metrics.directory = "/run/norn"; }
 
     (lib.mkIf cfg.enable {
+      users.users.norn = {
+        isSystemUser = true;
+        group = "norn";
+      };
+      users.groups.norn = { };
+
       systemd.services.norn = lib.recursiveUpdate unit {
         description = "Bring Cloudflare in line with this configuration";
         wantedBy = [ "multi-user.target" ];
