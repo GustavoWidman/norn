@@ -426,9 +426,9 @@ on nixos, two units run the same binary:
 - `norn-sweep.timer` runs it again every 5 minutes (`services.norn.interval`)
   to repair drift and retry whatever didn't apply.
 
-both run as a dynamic user that only gets the token as a systemd credential,
-and reads the rollout file, if there is one, where it is. on macos, a single
-launchd daemon does both jobs.
+both run as a `norn` system user that only gets the token as a systemd
+credential, and reads the rollout file, if there is one, where it is. on
+macos, a single launchd daemon does both jobs.
 
 nothing retries inside a run. a run that hits its deadline gives up, writes
 down what didn't apply in `/var/lib/norn/status.json`, and leaves it to the
