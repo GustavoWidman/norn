@@ -154,3 +154,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
         run: bash .github/scripts/release-tag.sh
+      # The tag, not this run's commit: a rerun finds the release made at an earlier commit.
+      # A plain push only moves stable forward, and the stable ruleset refuses a force-push
+      # or a deletion. A rerun of a release stable has passed leaves it where it is.
+      - name: Move stable to the release
+        run: |
+          tag="v$(python3 .github/scripts/version.py current)"
+          release=$(git rev-parse "refs/tags/$tag^{commit}")
+          git fetch origin stable
+          if git merge-base --is-ancestor "$release" FETCH_HEAD; then
+            echo "stable already holds $tag"
+          else
+            git push origin "$release:refs/heads/stable"
+          fi
