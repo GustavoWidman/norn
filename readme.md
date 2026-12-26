@@ -636,6 +636,13 @@ nix.settings = {
 };
 ```
 
+`stable` is a branch that moves to every release once its builds are in the cache.
+a flake that follows it never has to build one:
+
+```nix
+inputs.norn.url = "github:GustavoWidman/norn/stable";
+```
+
 leave norn's own `nixpkgs` alone (no `inputs.nixpkgs.follows`), though. the
 cache holds the build of norn's exact inputs, and a different nixpkgs means a
 different build, which every machine then gets to compile for itself.
