@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="238" viewBox="0 0 600 238" role="img">
+<title>six records of one cloudflare zone. two carry the comment of web-1 and only web-1 writes them. one carries mail-1&#x27;s and only mail-1 writes it. one carries the fleet&#x27;s, and the whole fleet shares it. one has a note a person wrote and one has no comment, and norn leaves both to you.</title>
+<text x="14" y="18" fill="#59636e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="400">record</text>
+<text x="244" y="18" fill="#59636e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="400">its comment</text>
+<text x="480" y="18" fill="#59636e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="400">who writes it</text>
+<rect x="0" y="34" width="600" height="31" rx="3" fill="#1f8a55" fill-opacity="0.13"/><rect x="0" y="34" width="4" height="31" rx="2" fill="#1f8a55"/>
+<text x="14" y="55" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">A</text>
+<text x="68" y="55" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">s3.example.com</text>
+<text x="244" y="55" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">norn v1 host=web-1</text>
+<text x="480" y="55" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">web-1</text>
+<rect x="0" y="68" width="600" height="31" rx="3" fill="#1f8a55" fill-opacity="0.13"/><rect x="0" y="68" width="4" height="31" rx="2" fill="#1f8a55"/>
+<text x="14" y="89" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">A</text>
+<text x="68" y="89" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">grafana.example.com</text>
+<text x="244" y="89" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">norn v1 host=web-1</text>
+<text x="480" y="89" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">web-1</text>
+<rect x="0" y="102" width="600" height="31" rx="3" fill="#3f6fc4" fill-opacity="0.13"/><rect x="0" y="102" width="4" height="31" rx="2" fill="#3f6fc4"/>
+<text x="14" y="123" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">MX</text>
+<text x="68" y="123" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">example.com</text>
+<text x="244" y="123" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">norn v1 host=mail-1</text>
+<text x="480" y="123" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">mail-1</text>
+<rect x="0" y="136" width="600" height="31" rx="3" fill="#c8431f" fill-opacity="0.13"/><rect x="0" y="136" width="4" height="31" rx="2" fill="#c8431f"/>
+<text x="14" y="157" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">CNAME</text>
+<text x="68" y="157" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">coeus.example.com</text>
+<text x="244" y="157" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">norn v1 fleet t=1794942959</text>
+<text x="480" y="157" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">the whole fleet</text>
+<rect x="0" y="170" width="600" height="31" rx="3" fill="#8a94a0" fill-opacity="0.07"/><rect x="0" y="170" width="4" height="31" rx="2" fill="#8a94a0"/>
+<text x="14" y="191" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">CNAME</text>
+<text x="68" y="191" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">shop.example.com</text>
+<text x="244" y="191" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">old shop, ask first</text>
+<text x="480" y="191" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">you</text>
+<rect x="0" y="204" width="600" height="31" rx="3" fill="#8a94a0" fill-opacity="0.07"/><rect x="0" y="204" width="4" height="31" rx="2" fill="#8a94a0"/>
+<text x="14" y="225" fill="#59636e" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">TXT</text>
+<text x="68" y="225" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400">_verify.example.com</text>
+<text x="244" y="225" fill="#59636e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="400">no comment</text>
+<text x="480" y="225" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">you</text>
+</svg>
