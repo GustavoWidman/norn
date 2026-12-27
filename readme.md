@@ -1,109 +1,86 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/tree-dark.webp">
+  <img src="docs/img/tree-light.webp" width="704" alt="a wide old tree drawn in characters, with dns record types carved among its roots: A, AAAA, CNAME, TXT">
+</picture>
+
 # norn
 
 dns records, carved into nix instead of clicked into a dashboard.
 
-norn keeps a nix fleet's cloudflare dns in line with the fleet's own
-configuration. records are declared right next to the service that needs
-them, and every machine pushes its own records to cloudflare when it
-activates, and again every five minutes after that. take a service off a
-machine and its records leave with it. records that belong to no one
-machine, like a tunnel every server connects to, are shared by the whole
-fleet and written by whichever machines run the newest configuration. the
-fleet's cloudflare workers, and the routes that run them, are shared the
-same way.
+[![release](https://img.shields.io/github/v/release/GustavoWidman/norn?label=release&color=1f8a55)](https://github.com/GustavoWidman/norn/releases)
+[![runs on nixos and macos](https://img.shields.io/badge/runs_on-nixos_%7C_macos-5d6675)](#setting-it-up)
+[![license: mit](https://img.shields.io/badge/license-mit-5d6675)](LICENSE)
 
-named after the norns, who carve what will be into the roots of yggdrasil.
-this one mostly carves `A` records, but the spirit is there.
+</div>
 
-## why
-
-the cloudflare dashboard is where dns records go to rot. nobody remembers who
-made `s3.cache`, whether anything still uses it, or why it points at a box
-that has been reinstalled twice since. the fleet already knows which machine
-serves what, so the fleet should be the one saying so.
-
-terraform could do this, but terraform wants a state file, a plan/apply ritual
-and somewhere to run from. norn keeps no state about records at all. who owns
-a record is written on the record itself, in its comment, so every machine
-works out what's its own straight from cloudflare, during its own activation,
-without talking to any other machine.
-
-## ownership
-
-every record norn writes carries a mark, and the mark is the whole comment:
-`norn v1 host=<host>` for a record one machine owns, or
-`norn v1 fleet t=<revision>` for a record the whole fleet shares (see
-[fleet records](#fleet-records)).
-
-a machine updates and deletes only records carrying its own mark, and the
-fleet's shared records under the rules below. everything else is left alone:
-records with a note a person wrote, records with another machine's mark, and
-anything starting with `norn ` that doesn't parse (a future version's mark,
-say). the one exception is adopting: a record with no comment at all, whose
-content already matches a declaration exactly, can be claimed by writing the
-mark into its comment.
-
-norn manages `A`, `AAAA`, `CNAME`, `MX` and `TXT` records. anything else in
-the zone (`NS`, `SRV`, `CAA` and friends) is never touched. the longest mark is
-76 bytes, comfortably inside the 100-byte comments of cloudflare's free plan.
-workers have no comment, so their mark lives in the script's tags, as
-[workers](#workers) explains.
-
-## modes
-
-a fleet moves through three modes, in order, set by `services.norn.mode`:
-
-- **`report`** (the default) reads cloudflare and logs what it would do. it
-  couldn't write even if it wanted to: the client it builds has no way to send
-  anything but a read, and the compiler checks that.
-- **`adopt`** claims the records you already have. a record with no comment
-  whose content equals a declaration gets the machine's mark, and nothing else
-  about it changes. workers are never adopted.
-- **`enforce`** does everything: it creates what's missing, updates what
-  drifted, deletes marked records nobody declares anymore, and adopts along the
-  way. it never creates a record where an unowned one sits on the same name
-  and type, never puts a `CNAME` beside anything, and never deletes a record
-  while what should replace it at that name is blocked. a run that would
-  delete more than 10 records (`services.norn.maxDeletes`) deletes none of
-  them and reports them withheld, so a bad commit can't wipe a zone. raise
-  the cap for the one deploy that really means it.
-
-bringing an existing zone over goes like this: deploy everything in `report`,
-read the plan, switch to `adopt` so norn claims what's already there, and move
-to `enforce` once the plan only says what you expect it to.
-
-## declaring records
-
-the flake exports `nixosModules.default` and `darwinModules.default`. records
-go next to the service that needs them:
+you write a cloudflare dns record next to the service that needs it:
 
 ```nix
-# this machine runs the cache, so the cache's records live here too
-cloudflare.dns."cache.example.com".a = { }; # points at this machine's address
-cloudflare.dns."s3.cache.example.com".a = { };
+services.grafana.enable = true;
 cloudflare.dns."grafana.example.com".a.proxied = true;
 ```
 
-a record in `cloudflare.dns` has exactly one machine that owns it. records no
-single service claims, like a domain's mail setup, go on the machine that
-serves them, or in [`cloudflare.fleet.dns`](#fleet-records) when no one
-machine should own them:
+the machine that runs the service puts the record in cloudflare when you deploy it, pointed at itself. take the service off that machine and the record leaves with it.
 
-```nix
-# the mail server's machine
-cloudflare.dns."example.com" = {
-  mx = [ { exchange = "mail.example.com"; priority = 10; } ];
-  txt = [ "v=spf1 -all" ];
-};
+```mermaid
+flowchart LR
+  a["<b>you</b><br>declare a record<br>next to its service"] --> b["<b>the build</b><br>checks it against<br>every other machine"]
+  b --> c["<b>the switch</b><br>the machine writes<br>its own records"]
+  c --> d["<b>every 5 minutes</b><br>it looks again, and<br>repairs what drifted"]
 ```
 
-`a` and `aaaa` take `addresses` (this machine's `cloudflare.address` when left
-out), `proxied` and `ttl`. `cname` takes
-a `target`, `mx` is a list of `{ exchange, priority }`, and `txt` is a list of
-strings. a ttl is `"auto"` (the default) or 60 to 86400 seconds, and a proxied
-record's ttl is always `"auto"`.
+norn is for a fleet of nixos machines and macs that live in one flake, with their domains on cloudflare. it runs on every one of them, and none of them talks to another.
 
-the rest is wired up once, in a module every machine imports:
+named after the norns, who carve what will be into the roots of yggdrasil. this one mostly carves `A` records, but the spirit is there.
+
+## why
+
+the cloudflare dashboard is where dns records go to rot. nobody remembers who made `s3.cache`, whether anything still uses it, or why it points at a box that has been reinstalled twice since. the fleet already knows which machine serves what, so the fleet should be the one saying so.
+
+terraform could do this, but terraform wants a state file, a plan/apply ritual and somewhere to run from. norn keeps no state about records at all. who owns a record is written on the record itself.
+
+## who owns a record
+
+norn signs every record it writes, in the record's comment. that's how a machine knows what's its own, straight from cloudflare:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/zone-dark.svg">
+  <img src="docs/img/zone-light.svg" alt="six records of one cloudflare zone. two carry the comment of web-1 and only web-1 writes them. one carries mail-1's and only mail-1 writes it. one carries the fleet's, and the whole fleet shares it. one has a note a person wrote and one has no comment, and norn leaves both to you.">
+</picture>
+
+a machine only updates and deletes the records with its own name on them. it leaves alone the ones another machine signed, the ones with a note a person wrote, and any mark it can't read.
+
+there's one way to hand norn a record that already exists. if it has no comment and says exactly what you declared, norn can claim it by signing it.
+
+it manages `A`, `AAAA`, `CNAME`, `MX` and `TXT` records. everything else in the zone (`NS`, `SRV`, `CAA` and friends) is never touched.
+
+## moving in
+
+norn does nothing to your dns until you tell it to. `services.norn.mode` has three steps, and you take them in order:
+
+- **`report`** (the default) reads cloudflare and logs what it would do. it couldn't write even if it wanted to: the client it builds has no way to send anything but a read, and the compiler checks that.
+- **`adopt`** signs the records you already have and changes nothing else about them.
+- **`enforce`** does everything. it creates what's missing, updates what drifted and deletes signed records nobody declares anymore.
+
+so you deploy everything in `report` and read the plan, switch to `adopt` so norn claims what's already there, and move to `enforce` once the plan only says what you expect.
+
+even then it's careful. it never creates a record where somebody else's sits on the same name and type, and never deletes one while its replacement is blocked. a run that would delete more than 10 records (`services.norn.maxDeletes`) deletes none of them, so a bad commit can't wipe a zone. raise the cap for the one deploy that really means it.
+
+## setting it up
+
+add the flake and import the module on every machine:
+
+```nix
+inputs.norn.url = "github:GustavoWidman/norn/stable";
+
+# in the modules of each machine
+norn.nixosModules.default   # nixos
+norn.darwinModules.default  # macos
+```
+
+the rest is wired up once, in a module all of them import:
 
 ```nix
 { config, lib, self, ... }:
@@ -118,378 +95,56 @@ the rest is wired up once, in a module every machine imports:
     peers = lib.mapAttrs (_: machine: machine.config.cloudflare.claims) (
       self.nixosConfigurations // self.darwinConfigurations
     );
-    # the commit time of the configuration, for the fleet's shared records
+    # the commit time of the configuration, for the records the fleet shares
     revision = if self ? rev then self.lastModified else null;
   };
 }
 ```
 
-plus each machine's own address, for the records that point at it:
+and each machine says where it is:
 
 ```nix
 cloudflare.address.ipv4 = "203.0.113.7";
 ```
 
-`peers` is how the machines check each other without ever talking to each
-other. every build sees what every other machine claims, so a machine's build
-fails when:
+the token needs zone read and dns edit on your zones. keep it in a secret (agenix, sops-nix, whatever you like). only its path ends up in the nix store.
+
+[docs/running.md](docs/running.md) has the units it runs as, what happens when cloudflare is having a bad day, and how to get told when norn is in trouble.
+
+## declaring records
+
+```nix
+# this machine runs the cache, so the cache's records live here too
+cloudflare.dns."cache.example.com".a = { }; # points at this machine's address
+cloudflare.dns."s3.cache.example.com".a = { };
+
+# the mail server's machine
+cloudflare.dns."example.com" = {
+  mx = [ { exchange = "mail.example.com"; priority = 10; } ];
+  txt = [ "v=spf1 -all" ];
+};
+```
+
+| type | takes |
+| --- | --- |
+| `a`, `aaaa` | `addresses` (this machine's own when left out), `proxied`, `ttl` |
+| `cname` | `target`, `proxied`, `ttl` |
+| `mx` | a list of `{ exchange, priority }`, each with a `ttl` if you want one |
+| `txt` | a list of strings, or of `{ text, ttl }` |
+
+a ttl is `"auto"` (the default) or 60 to 86400 seconds. a proxied record's ttl is always `"auto"`.
+
+every build sees what every other machine claims, so mistakes stop there. a machine's build fails when:
 
 - two machines claim the same name and type, or a machine and the fleet do.
 - a `CNAME` shares its name with anything, on any machine or in the fleet.
-- two machines that run norn declare different fleet records.
-- a fleet `A` or `AAAA` record lists no addresses.
+- the machines don't agree on the records they share.
 - a machine declares records but doesn't run norn, so nothing would apply them.
+- a name is misspelled or outside every zone, an address isn't one, or a ttl is out of range.
 
-on top of that, each machine's records go through `norn check` while the
-machine builds. a misspelled name, a name outside every zone, an address that
-isn't one or a ttl out of range fails that machine's build long before
-anything reaches cloudflare.
+## seeing what it would do
 
-## fleet records
-
-some records belong to no one machine. a cloudflare tunnel's `CNAME` is the
-usual one: every server connects to the tunnel, and none of them should be
-the one that owns its name. those go in `cloudflare.fleet.dns`, which takes
-the same shape as `cloudflare.dns`, except that `a` and `aaaa` list their
-`addresses`, since there is no one machine to point at:
-
-```nix
-# a module every machine imports
-cloudflare.fleet.dns."coeus.example.com".cname = {
-  target = "<tunnel id>.cfargotunnel.com";
-  proxied = true;
-};
-```
-
-every machine declares the same fleet records, and any of them can write
-them. the hard part is that they don't all run the same configuration at the
-same time: a deploy rolls out one machine after another, a machine that was
-off comes back on whatever it ran before, and a rollback puts an older
-configuration back. norn sorts this out with the configuration's revision,
-the commit time of the commit it was built from
-(`services.norn.revision`, set to
-`if self ? rev then self.lastModified else null`). a newer commit outranks an
-older one.
-
-### the stamp
-
-a shared record's mark says which configuration last wrote it:
-`norn v1 fleet t=<revision>`. a machine writes shared records with its own
-revision, and leaves alone a shared record that already matches, whatever
-its stamp. so every change a configuration makes leaves at least one record
-stamped with its revision, and that is what tells older configurations to
-stand down.
-
-### the gate
-
-once per run, after reading every zone, and the account when there are
-workers, norn decides whether this machine may write the fleet's shared
-objects, records and workers alike. it holds them, in this order, when:
-
-- **the configuration has no revision.** a build from an uncommitted tree
-  never writes shared objects.
-- **a zone or the account could not be read.** a newer configuration's
-  objects may be sitting there unseen.
-- **the rollout file is unknown.** it's configured but missing, unreadable, or
-  older than its max age.
-- **the machine is behind the rollout.** the whole fleet already runs a newer
-  configuration than this one.
-- **a shared object carries a newer stamp.** a newer configuration is in
-  charge, and its machines write the shared objects.
-
-otherwise it writes. a held machine still plans the fleet's records and
-reports every step it would take, each marked held with the reason. being
-held is the normal state of a machine that is behind or mid-rollout, so a run
-whose shared records are held counts as `held`, never as failing, and this
-machine's own records go on as usual.
-
-`norn report` and the journal say once per run what the gate decided:
-
-```text
-fleet scope: write at t=1794942959; retiring objects stamped up to t=1794900000 are deleted
-fleet scope: hold: the fleet has rolled out t=1794942959, newer than this configuration
-```
-
-two machines on the same revision may create the same record at once.
-cloudflare refuses the second (an identical record, or a `CNAME` beside one),
-and that machine reports the create as `raced`, not failed. the next run reads
-what is there.
-
-### the rollout file
-
-`services.norn.rollout.file` points at a json file your deploy tool writes.
-norn reads two fields and ignores the rest:
-
-```json
-{ "committed": 1794942959, "checked": 1794943200 }
-```
-
-`committed` is the revision of the newest configuration the whole reachable
-fleet runs, and `checked` is when (unix seconds) the deploy tool last
-confirmed it. past `services.norn.rollout.maxAge` (30 minutes) the file
-counts as unknown and the fleet's records are held. a missing file only holds
-them: it never fails the unit. the units read it in place as their own
-unprivileged user, so it has to be readable by every user, and it holds
-nothing secret. the nixos units hide `/home`, `/root` and `/run/user`, unless
-the file lives under one of them: then they see those read-only. norn logs a
-rollout file it can't use, whatever the gate decides.
-
-### retiring
-
-a shared record the configuration no longer declares isn't deleted on the
-spot, because machines still on the older configuration want it back. it's
-deleted in two steps:
-
-1. its mark becomes `norn v1 fleet t=<revision> delete`. it keeps serving,
-   and the newer stamp makes older configurations stand down.
-2. once the rollout file says the whole fleet runs that revision or newer,
-   the record is deleted. until then, the report lists its delete as held,
-   waiting for the rollout. while the gate holds, it says why instead.
-
-declare it again and it gets its plain mark back. fleet deletes count toward
-`services.norn.maxDeletes` along with the machine's own.
-
-without a rollout file, norn never deletes a retiring record, since it can't
-know when every machine has moved on, and the report says so. delete it by
-hand, in the dashboard, once every machine runs the configuration that
-dropped it, and not before: a machine still on an older configuration would
-create it again.
-
-## workers
-
-a cloudflare worker is a fleet object too. the first one norn ran puts an
-offline page in front of a site served through a cloudflare tunnel. when
-every connector is down, cloudflare answers with its own error 1033, and the
-free plan can't swap that page for yours. a worker on the site's route can.
-it fetches the origin, and when the answer is a 530 or the fetch throws, it
-returns the site's own offline page.
-
-workers live in an account, so the fleet names the account once, next to its
-zones:
-
-```nix
-# a module every machine imports. offline-page is built by the site's own flake
-cloudflare.account = "0123456789abcdef0123456789abcdef";
-cloudflare.fleet.workers.coeus-offline = {
-  module = "${offline-page}/worker.js";
-  compatibilityDate = "2026-11-01";
-  routes = [ "coeus.example.com/*" ];
-  # the api and the live stream skip the worker entirely
-  bypass = [
-    "coeus.example.com/api/*"
-    "coeus.example.com/live/*"
-  ];
-};
-```
-
-`module` is one es module file, uploaded as the worker's main module. norn
-reads it when it reads the desired file, so what it uploads is the file it
-compared. a pattern is a host, with an optional leading `*`, and a path, with
-an optional trailing `*`. its host has to sit in one of `cloudflare.zones`,
-or `norn check` fails the build. a bypass is a route that runs no worker at
-all. cloudflare picks the most specific pattern that matches, so
-`coeus.example.com/api/*` wins over `coeus.example.com/*` and those requests
-never touch the worker. every machine running norn declares the same workers
-and the same account, or the build fails.
-
-with `cloudflare.account` set, every run reads the account's scripts, whether
-any worker is declared or not. it reads the worker routes of a zone only when
-a declared pattern, or one a fleet script's tags list, sits in it: a fleet
-route is always listed by its script, so no other zone can hold one. keep the
-account set while anything norn wrote could still be there, or nothing
-retires it.
-
-### the script's mark
-
-a script has no comment, but it has tags, which the script list returns and
-which change without uploading a new version of the code. cloudflare keeps
-at most 10 tags on a script and refuses the eleventh. norn's mark takes three
-of them, plus the lists of the worker's routes and bypasses:
-
-```text
-norn v1 fleet t=1794942959                 the stamp, with " delete" appended while retiring
-norn v1 module <digest>                    the module it uploaded
-norn v1 date 2026-11-01                    the compatibility date it set
-norn v1 routes coeus.example.com/*         the routes that run it
-norn v1 bypass coeus.example.com/api/* coeus.example.com/live/*
-```
-
-a list longer than 205 bytes, the longest tag cloudflare is known to take,
-carries on in another tag with the same prefix. `norn check` refuses a worker
-whose mark would take more than 10 tags, which leaves room for about 50
-patterns of 20-odd bytes. tags norn didn't write stay on the script, and they
-count toward the 10 too: past that, cloudflare refuses the write (error
-100103) and the run reports it failed.
-
-a digest is the first half of a sha-256. comparing them tells norn whether
-the script equals its declaration without downloading it. a new module or
-compatibility date uploads the module again, as a multipart `PUT` whose
-metadata carries the tags. a change to the lists alone rewrites the tags and
-nothing else. either way the script ends up stamped with the writing
-configuration's revision, so a new module, date, route or bypass tells older
-configurations to stand down.
-
-a script norn didn't write is never claimed, in any mode. norn can't tell
-what it runs without downloading it, so an unmarked script with the declared
-name blocks that worker until you rename or delete it, and no route is
-pointed at it meanwhile.
-
-### routes
-
-a route is a pattern and the script it runs, nothing else, so it can't carry
-a mark. its owner is whatever lists it:
-
-- **a route that runs a fleet script** is the fleet's when that script's
-  `routes` tags list its pattern.
-- **a route that runs no worker** is the fleet's when a fleet script's
-  `bypass` tags list its pattern.
-- **any other route** is someone else's, and norn never rewrites or deletes
-  it. that includes a route you point at a fleet script by hand: the script
-  doesn't list it. a declared pattern where someone else's route stands is
-  blocked, and the script doesn't list it either, so the route stays yours
-  until you delete it.
-
-a script lists its declared patterns, and keeps listing a dropped one while
-its route is still there. one the configuration still declares is kept or
-rewritten. one it doesn't is deleted once the rollout file says the whole
-fleet runs this configuration, and the report lists the delete as held until
-then. without a rollout file it is never deleted. the run after the delete,
-the script stops listing it.
-
-within a run, a script goes up before the routes that run it, and a route is
-only pointed at a script that is already the fleet's or that the same run
-writes first. when writing a script's tags fails, the routes and bypasses
-they would list wait for the next run, since a route no script lists is no
-longer the fleet's. a dropped worker leaves in the opposite order. its script
-retires, and once the whole fleet runs the change, its routes and bypasses
-are deleted. the script goes in the run after its bypasses, since nothing
-lists a bypass once its script is gone. deleting a script makes cloudflare
-delete every route that runs it, so the script doesn't wait for those. its
-deletes count toward `services.norn.maxDeletes` with everything else, and a
-delete held for the next run doesn't count.
-
-two machines on the same revision may upload at once. an upload replaces the
-script with the same code and the same mark, so both land. cloudflare refuses
-the second create of a route with one pattern (error 10020). the refused
-machine reads the zone's routes again, and reports the create `raced` when
-the route there runs the declared script, or no worker for a bypass. anyone
-else's route there leaves the create failed.
-
-a machine on a newer configuration, with new code, a new bypass and one route
-fewer, reports:
-
-```text
-norn report · web-1 · configured mode report · 5 scopes, 6 objects read in 430.5µs
-fleet scope: write at t=1795000000; retiring objects stamped up to t=1794942959 are deleted
-
-dns record · example.com
-  untouched                      A      example.com       192.0.2.1  proxied
-
-dns record · example.net
-  untouched                      A      example.net       192.0.2.20  proxied
-
-dns record · example.org
-  untouched                      A      example.org       192.0.2.30  dns only
-
-worker script · 0123456789abcdef0123456789abcdef
-  update     fleet               coeus-offline            module 3bfc269594ef  2026-11-01  routes coeus.example.com/* www.coeus.example.com/* -> module fb04dcb6…
-
-worker route · example.com
-  create     fleet               coeus.example.com/api/*  runs no worker
-  delete     fleet               www.coeus.example.com/*  runs coeus-offline
-                                 held: it is deleted once the whole fleet runs t=1795000000, the configuration that dropped it; the fleet runs t=1794942959
-
-0 to adopt · 1 to update · 0 to delete · 1 to create · 0 to retire · 0 to restore · 1 held · 0 withheld · 0 blocked · 3 untouched · 0 others' · 1 kept
-nothing was written: report only reads. adopt writes the mark into a record's comment and changes nothing else
-```
-
-## the token
-
-norn needs a cloudflare api token with zone read and dns edit on the zones it
-manages. with `cloudflare.account` set, it also needs workers scripts write
-on that account and workers routes write on the zones the fleet's routes and
-bypasses sit in. the other zones' routes are never read, so the token can
-leave them out. moving a route to another zone needs both zones until the old
-route is gone, since norn deletes it from the zone it left. if a zone that
-does matter answers 403, it counts as unread and the gate holds. keep the
-token in a secret (agenix, sops-nix, whatever you like) and point
-`services.norn.tokenFile` at it. only the path ends up in the nix store.
-
-## running it
-
-on nixos, two units run the same binary:
-
-- `norn.service` runs at boot and whenever a switch changes the machine's
-  records, the mode or the package. the switch waits for it, but it gives up
-  after its deadline (30 seconds by default) and always exits 0, so cloudflare
-  having a bad day never fails a deploy.
-- `norn-sweep.timer` runs it again every 5 minutes (`services.norn.interval`)
-  to repair drift and retry whatever didn't apply.
-
-both run as a `norn` system user that only gets the token as a systemd
-credential, and reads the rollout file, if there is one, where it is. on
-macos, a single launchd daemon does both jobs.
-
-nothing retries inside a run. a run that hits its deadline gives up, writes
-down what didn't apply in `/var/lib/norn/status.json`, and leaves it to the
-next sweep. a missing or empty token file skips the run, which counts as
-trouble if it keeps happening. that covers a secret not decrypted on this
-machine yet: the unit still exits 0, so it never holds up a deploy.
-
-## health
-
-a failing norn is quiet by design, since a run never fails a deploy, and it
-tells no one about it itself. what it does is write down, after every run,
-one prometheus gauge for node exporter's textfile collector to serve:
-
-```text
-# HELP norn_healthy_timestamp_seconds When norn was last known healthy on this machine: the start of its troubled streak, or else the end of its last run.
-# TYPE norn_healthy_timestamp_seconds gauge
-norn_healthy_timestamp_seconds 1794942959
-```
-
-it's the last moment norn was known healthy here, in unix seconds. a
-converged or held run moves it to when that run finished. a troubled one
-(failing, blocked or skipped) leaves it at the start of the streak, and a
-machine that stopped running norn at all leaves it wherever it was. both
-ways, it gets old, which is the one thing worth alerting on: older than 30
-minutes is exactly when `norn status` starts exiting 1.
-
-the module writes it to `norn.prom` in `services.norn.metrics.directory`,
-which is `/run/norn` on nixos and `/var/run/norn` on macos. the file outlives
-the units that write it, and anyone can read it, so node exporter only needs
-pointing at the directory:
-
-```nix
-services.prometheus.exporters.node = {
-  enable = true;
-  extraFlags = [
-    "--collector.textfile.directory=${config.services.norn.metrics.directory}"
-  ];
-};
-```
-
-then one rule covers a machine that's troubled and one that went silent:
-
-```yaml
-groups:
-  - name: norn
-    rules:
-      - alert: NornUnhealthy
-        expr: time() - norn_healthy_timestamp_seconds > 1800
-        annotations:
-          summary: norn on {{ $labels.instance }} has been troubled or silent for 30 minutes
-```
-
-a machine whose node exporter is down takes the series with it, and the rule
-goes quiet. that's for `up` to alert on, which you want anyway. outside the
-module, `norn converge --metrics-file <path>` (or `NORN_METRICS_FILE`) writes
-the gauge wherever you like, and without it norn writes none.
-
-## commands
-
-the module puts `norn` on the path, already pointed at the machine's own
-records, token and state:
+the module puts `norn` on the path, already pointed at the machine's own records, token and state:
 
 ```bash
 # what would this machine do right now? reads only, writes nothing
@@ -529,63 +184,50 @@ dns record · example.org
 nothing was written: report only reads. adopt writes the mark into a record's comment and changes nothing else
 ```
 
-`norn converge` is what the units run, and `norn check` is what the build
-runs. you shouldn't need either by hand. converge refuses to run for anyone
-but the owner of its state directory, so `sudo norn converge` on nixos says
-to `systemctl start norn` instead of leaving behind a lock file the service's
-own user can't open. on macos the daemon and `sudo` are both root, so there
-it just runs.
+## what the whole fleet shares
+
+some records belong to no one machine. a cloudflare tunnel's `CNAME` is the usual one: every server connects to the tunnel, and none of them should own its name. those go in `cloudflare.fleet.dns`, in a module every machine imports:
+
+```nix
+cloudflare.fleet.dns."coeus.example.com".cname = {
+  target = "<tunnel id>.cfargotunnel.com";
+  proxied = true;
+};
+```
+
+any machine can write them, and the hard part is that a fleet never runs one configuration all at once. a deploy goes one machine after another, and a laptop comes back from a week in a bag with last week's opinions. so a shared record is signed with the commit time of the configuration that wrote it, and a machine on an older commit stands down. [docs/fleet.md](docs/fleet.md) has the rules, and what your deploy tool has to say before norn deletes a shared record.
+
+workers and their routes are shared the same way. mine puts an offline page in front of a site when its tunnel is down, since cloudflare's free plan won't let you change that page:
+
+```nix
+cloudflare.account = "0123456789abcdef0123456789abcdef";
+cloudflare.fleet.workers.coeus-offline = {
+  module = "${offline-page}/worker.js";
+  compatibilityDate = "2026-11-01";
+  routes = [ "coeus.example.com/*" ];
+};
+```
+
+[docs/workers.md](docs/workers.md) explains how norn keeps track of them.
 
 ## sharp edges
 
 a few things norn deliberately leaves to you:
 
-- **moving a record to another machine leaves a gap.** the old machine deletes
-  it on its next run, and the new one may only create it on the run after
-  that, so the name can answer nothing for up to one sweep (5 minutes), plus
-  however long resolvers cache the gap. the same goes for moving a record
-  between a machine and the fleet. move records at a quiet moment.
-- **rolling back shared records takes a new commit.** a rollback deploys an
-  older commit, and an older revision never overrides a newer stamp, so its
-  machines hold the shared records as they are. to change them back, revert
-  in a new commit and deploy that.
-- **a shared type change waits for the rollout.** turning a shared `A` into a
-  `CNAME` retires the `A`, and the `CNAME` waits beside it, held, until the
-  `A` is deleted once the whole fleet runs the change. the run that deletes
-  the `A` creates the `CNAME` right after. without a rollout file, the `CNAME`
-  waits until you delete the `A` by hand.
-- **dropping a zone from `cloudflare.zones` orphans its records.** norn stops
-  reading the zone, so the records it marked there stay exactly as they are,
-  unmanaged, until you remove them by hand. add the zone back and norn picks
-  them up again.
-- **renaming a machine orphans its marks too.** the old records still say
-  `host=<old name>`, so they block the new name's declarations (the report
-  says who owns what) until you delete them or clear their comments.
-- **a type change can still blink.** turning an `A` into a `CNAME` is a delete
-  and a create, sent back to back. if cloudflare refuses the create, or the
-  run dies between the two, the name stays empty until the next sweep.
-- **deleting a worker takes your routes to it along.** cloudflare deletes
-  every route that runs a script when the script goes, the ones you pointed
-  at a fleet worker by hand included. norn never deletes those itself, but
-  once the fleet drops the worker, they go with it.
-- **a worker edited in the dashboard goes unnoticed.** norn compares the mark,
-  not the code, so a version deployed by hand that keeps the tags stays until
-  the declaration changes. one that drops them turns the script into one norn
-  doesn't own, which blocks the worker.
-- **a worker is its module and nothing more.** norn uploads no bindings,
-  secrets or other settings, so ones set by hand don't survive its next
-  upload.
-- **a failing norn is quiet.** runs always exit 0, so nothing shows up in
-  `systemctl --failed`, and norn sends no alert of its own. `sudo norn
-  status` exits 1 once runs have been troubled, or silent, for 30 minutes,
-  and [the health gauge](#health) says the same to prometheus. somebody still
-  has to scrape it and alert on it.
+- **moving a record to another machine leaves a gap.** the old machine deletes it on its next run, and the new one may only create it on the run after that, so the name can answer nothing for up to one sweep (5 minutes), plus however long resolvers cache the gap. the same goes for moving a record between a machine and the fleet. move records at a quiet moment.
+- **a type change can still blink.** turning an `A` into a `CNAME` is a delete and a create, sent back to back. if cloudflare refuses the create, or the run dies between the two, the name stays empty until the next sweep.
+- **dropping a zone from `cloudflare.zones` orphans its records.** norn stops reading the zone, so the records it marked there stay exactly as they are, unmanaged, until you remove them by hand. add the zone back and norn picks them up again.
+- **renaming a machine orphans its marks too.** the old records still say `host=<old name>`, so they block the new name's declarations (the report says who owns what) until you delete them or clear their comments.
+- **a failing norn is quiet.** runs always exit 0, so nothing shows up in `systemctl --failed`, and norn sends no alert of its own. `sudo norn status` and [a prometheus gauge](docs/running.md#health) both know. somebody still has to look.
+
+the shared records and the workers have sharp edges of their own, at the end of [docs/fleet.md](docs/fleet.md#sharp-edges) and [docs/workers.md](docs/workers.md#sharp-edges).
 
 ## file structure
 
 ```text
 .
 ├── .github/           # checks for every pull request, releases to the cache
+├── docs/              # shared records, workers, running it
 ├── flake.nix          # the package, the modules, the checks and a dev shell
 ├── nix/
 │   ├── package.nix    # the crane build, with the tests and clippy as checks
@@ -611,21 +253,11 @@ a few things norn deliberately leaves to you:
     └── test/          # an in-memory cloudflare, and the tests that use it
 ```
 
-dns records and workers are two kinds of object. cloudflare sells plenty of
-other things to forget about in a dashboard, and `kind.rs` is where the next
-one plugs in.
+dns records and workers are two kinds of object. cloudflare sells plenty of other things to forget about in a dashboard, and `kind.rs` is where the next one plugs in.
 
 ## releases
 
-every pull request builds every check on x86_64-linux, aarch64-linux and
-aarch64-darwin. the nixos vm test needs kvm, so it runs on x86_64-linux
-alone. its commits have to follow conventional commits. the
-version lives in `Cargo.toml`, and a pull request has to raise it unless it's
-labeled `no-release`.
-
-once a new version lands on `main`, ci builds norn for all three systems,
-pushes the builds to `https://cache.r3dlust.com` and tags the release. a fleet
-that would rather not compile norn on every machine can just use the cache:
+`stable` is a branch that moves to each release once its builds are in the cache. follow it, add the cache, and none of your machines has to compile norn:
 
 ```nix
 nix.settings = {
@@ -636,19 +268,9 @@ nix.settings = {
 };
 ```
 
-`stable` is a branch that moves to every release once its builds are in the cache.
-a flake that follows it never has to build one:
+it has builds for x86_64-linux, aarch64-linux and aarch64-darwin. leave norn's own `nixpkgs` alone (no `inputs.nixpkgs.follows`), though. the cache holds the build of norn's exact inputs, and a different nixpkgs means a different build, which every machine then gets to compile for itself.
 
-```nix
-inputs.norn.url = "github:GustavoWidman/norn/stable";
-```
-
-leave norn's own `nixpkgs` alone (no `inputs.nixpkgs.follows`), though. the
-cache holds the build of norn's exact inputs, and a different nixpkgs means a
-different build, which every machine then gets to compile for itself.
-
-the cache's own address is a dns record too. it was there before norn was, so
-the snake only has to eat its tail once.
+the cache's own address is a dns record too. it was there before norn was, so the snake only has to eat its tail once.
 
 ## hacking on it
 
@@ -659,12 +281,10 @@ nix flake check    # the tests, clippy, the package and the module checks,
                    # plus a vm test of the nixos units on linux
 ```
 
-the tests never talk to the real cloudflare. `src/test/fake.rs` answers like
-it does, paging, 404s and all, and logs every request, so a test can assert
-that `report` sent nothing but reads.
+the tests never talk to the real cloudflare. `src/test/fake.rs` answers like it does, paging, 404s and all, and logs every request, so a test can assert that `report` sent nothing but reads.
+
+a pull request runs every check on all three systems, except the vm test, which needs kvm and only runs on x86_64-linux. its commits follow conventional commits, and it raises the version in `Cargo.toml` unless it's labeled `no-release`. a new version on `main` gets built, cached and tagged by ci.
 
 ---
 
-you can still edit norn's records in the cloudflare dashboard if you really
-want to. once it's enforcing, it'll just put them back within five minutes,
-like a disappointed parent.
+you can still edit norn's records in the cloudflare dashboard if you really want to. once it's enforcing, it'll just put them back within five minutes, like a disappointed parent.
